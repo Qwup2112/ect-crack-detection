@@ -97,6 +97,8 @@ writes to `data/` and `results/labels/`, and a hook runs the smoke test after ev
 backend: the answer text streams in, an activity line says "Thinking…" or "Working…" (with the
 elapsed time) while the assistant is busy, each tool shows its status, figures appear on the right,
 "Open original" opens the image in the Windows image viewer, "Save image" opens a save dialog.
+The chat takes about a third of the window; drag the divider between chat and figures to change
+that (double-click it for the default width; the width is remembered).
 
 **The figures are interactive** (`app/frontend/viewer.js`, no library, works offline). They are
 drawn from the measured grids, not from a picture:

@@ -67,11 +67,11 @@
       overflow: hidden;
     }
 
-    /* LEFT Column: 40% (min 360px) */
+    /* LEFT Column: 32% by default (min 340px); the divider on its right edge resizes it (--chat-w) */
     .left-column {
-      flex: 0 0 40%;
-      min-width: 360px;
-      max-width: 40%;
+      flex: 0 0 var(--chat-w, 32%);
+      min-width: 340px;
+      max-width: 55%;
       height: 100%;
       display: flex;
       flex-direction: column;
@@ -80,7 +80,42 @@
       position: relative;
     }
 
-    /* RIGHT Column: 60% */
+    /* Divider between chat and figures: drag to resize the chat, double-click for the default width */
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: -4px;
+      bottom: 0;
+      width: 8px;
+      cursor: col-resize;
+      z-index: 20;
+      touch-action: none;
+      outline: none;
+    }
+
+    .col-resizer::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 3px;
+      width: 2px;
+      background: transparent;
+      transition: background 0.15s ease;
+    }
+
+    .col-resizer:hover::after,
+    .col-resizer:focus-visible::after,
+    .col-resizer.dragging::after {
+      background: var(--copper-500);
+    }
+
+    body.resizing {
+      cursor: col-resize;
+      user-select: none;
+    }
+
+    /* RIGHT Column: the rest */
     .right-column {
       flex: 1 1 60%;
       height: 100%;
@@ -105,6 +140,9 @@
       .right-column {
         flex: 0 0 46%;
         width: 100%;
+      }
+      .col-resizer {
+        display: none;
       }
     }
 
@@ -539,6 +577,11 @@
       font-size: 13px;
     }
 
+    /* an empty box never shows scroll arrows, even when a narrow chat wraps the placeholder */
+    .composer-textarea:placeholder-shown {
+      overflow-y: hidden;
+    }
+
     .btn-action {
       background: var(--copper-600);
       color: #ffffff;
@@ -905,14 +948,19 @@
             class="composer-textarea"
             id="composer-input"
             rows="1"
-            placeholder="Type a question or a drawing command… (Enter to send, Shift+Enter for a new line)"
-            aria-label="Question or command"
+            placeholder="Type a question or a drawing command…"
+            title="Enter sends · Shift+Enter starts a new line"
+            aria-label="Question or command (Enter sends, Shift+Enter starts a new line)"
           ></textarea>
           <button type="submit" class="btn-action" id="btn-submit">
             Send
           </button>
         </form>
       </footer>
+
+      <!-- Divider: drag to resize the chat (the figures get the rest) -->
+      <div class="col-resizer" id="col-resizer" role="separator" aria-orientation="vertical" tabindex="0"
+           aria-label="Chat width" title="Drag to make the chat narrower or wider · double-click: default width"></div>
     </section>
 
     <!-- RIGHT COLUMN: Image Results -->
@@ -1311,6 +1359,58 @@
         const r = await (view ? api.save_view(view, item.title) : api.save_image(activeImageId));
         if (r && r.saved) stageCaption.textContent = 'Saved: ' + r.saved;
         else if (r && r.error) stageCaption.textContent = 'Could not save: ' + r.error;
+      });
+
+      // ---------------------------------------------------- chat width
+      // The divider between the columns: drag it, or focus it and use the arrow keys. The width is
+      // kept as a share of the window (so it follows window resizes) and remembered between runs.
+      const CHAT_WIDTH_KEY = 'ect.chatWidth';
+      const appContainer = document.querySelector('.app-container');
+      const leftColumn = document.querySelector('.left-column');
+      const resizer = document.getElementById('col-resizer');
+
+      function setChatWidth(share, remember) {
+        if (share === null) {
+          appContainer.style.removeProperty('--chat-w');
+          try { localStorage.removeItem(CHAT_WIDTH_KEY); } catch (e) { /* storage off */ }
+          return;
+        }
+        share = Math.min(0.55, Math.max(0.15, share));    // CSS keeps it at least 340 px wide
+        appContainer.style.setProperty('--chat-w', (share * 100).toFixed(2) + '%');
+        if (remember) {
+          try { localStorage.setItem(CHAT_WIDTH_KEY, String(share)); } catch (e) { /* storage off */ }
+        }
+      }
+      const chatShare = () => leftColumn.getBoundingClientRect().width / appContainer.clientWidth;
+
+      try {
+        const saved = parseFloat(localStorage.getItem(CHAT_WIDTH_KEY));
+        if (saved > 0) setChatWidth(saved, false);
+      } catch (e) { /* storage off */ }
+
+      resizer.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        resizer.setPointerCapture(e.pointerId);
+        resizer.classList.add('dragging');
+        document.body.classList.add('resizing');
+      });
+      resizer.addEventListener('pointermove', (e) => {
+        if (resizer.classList.contains('dragging')) setChatWidth(e.clientX / appContainer.clientWidth, false);
+      });
+      const endResize = () => {
+        if (!resizer.classList.contains('dragging')) return;
+        resizer.classList.remove('dragging');
+        document.body.classList.remove('resizing');
+        setChatWidth(chatShare(), true);
+      };
+      resizer.addEventListener('pointerup', endResize);
+      resizer.addEventListener('pointercancel', endResize);
+      resizer.addEventListener('dblclick', () => setChatWidth(null));
+      resizer.addEventListener('keydown', (e) => {
+        const step = { ArrowLeft: -0.02, ArrowRight: 0.02 }[e.key];
+        if (step) { e.preventDefault(); setChatWidth(chatShare() + step, true); }
+        else if (e.key === 'Home' || e.key === 'Enter') { e.preventDefault(); setChatWidth(null); }
       });
 
       // ---------------------------------------------------- backend stream

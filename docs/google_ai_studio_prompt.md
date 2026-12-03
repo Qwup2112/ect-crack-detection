@@ -33,7 +33,9 @@ questions or drawing commands ("Draw the heatmap of file R 1.7V 300k", "Crop the
   RIGHT = the image results
 
 LAYOUT (desktop, full window, no page scroll)
-- Two columns: left 40% (min 360px), right 60%. Under 900px wide, stack left above right.
+- Two columns: left 32% (min 340px), right the rest. A thin divider between them can be dragged
+  to resize the chat (up to 55%; double-click = default; the width is remembered). Under 900px
+  wide, stack left above right.
 - LEFT column, top to bottom:
   1. Top bar: app name with a small logo drawn in CSS or inline SVG (three concentric copper
      rings, like an eddy-current coil); a status dot (green = ready, amber pulsing = answering,
@@ -58,7 +60,7 @@ LAYOUT (desktop, full window, no page scroll)
        "Boost the contrast of cam_4lop_1 R 4V 10k so the cracks stand out",
        "Detect cracks in file R 1.7V 300k", "Compare R and P of cambien 1.3V 200k 145x95".
   3. Composer: auto-growing textarea (max ~6 lines), placeholder "Type a question or a drawing
-     command… (Enter to send, Shift+Enter for a new line)". Enter sends, Shift+Enter adds a
+     command…" (tooltip "Enter sends · Shift+Enter starts a new line"). Enter sends, Shift+Enter adds a
      line. The "Send" button becomes "Stop" while an answer streams; pressing it aborts the
      request.
 - RIGHT column, top to bottom:
