@@ -68,7 +68,7 @@ def sse(kind, data):
 
 @app.get("/")
 def index():
-    return FileResponse(FRONTEND / "index.html")
+    return FileResponse(FRONTEND / "index.html", headers={"Cache-Control": "no-cache"})   # like FreshStatic
 
 
 @app.get("/api/health")

@@ -631,8 +631,12 @@
 
     /* RIGHT COLUMN: 2. Stage Area */
     .right-stage-wrapper {
-      flex: 1 1 auto;
+      /* takes exactly the space left (never sized by its content, which may be taller and scroll);
+         the scrollbar's room is kept so a map does not narrow when the pin table appears under it */
+      flex: 1 1 0;
+      min-height: 0;
       overflow: auto;
+      scrollbar-gutter: stable;
       display: flex;
       align-items: center;
       justify-content: center;
