@@ -105,9 +105,10 @@ drawn from the measured grids, not from a picture:
 |---|---|
 | Hover | X, Y in mm, scan point (col, row), the mapped value, raw, filtered and z at that point, and the crack under the pointer (confidence, centre, size, label match) |
 | Click | Pin the point: a table of coordinates and values, distance to the previous pin, Copy (for Excel) |
-| Drag, wheel | Move and zoom the map; "Smooth" off shows one cell per measured point |
-| 3D | Any map as a surface: drag to rotate, Shift+drag to move, wheel to zoom, Top / Front / Side, height; hover and pins work there too |
-| Profile | Values along X or Y through the map; drag the cut |
+| Drag, Ctrl+wheel | Move and zoom the map (a touchpad pinch zooms too); "Smooth" off shows one cell per measured point |
+| Wheel | Scroll down to the profile and the pinned-point table under the map. The maps always keep the full height of the panel, so pinning never shrinks them; "↓ … below" under the map jumps there |
+| 3D | Any map as a surface: drag to rotate, Shift+drag to move, Ctrl+wheel to zoom, Top / Front / Side, height; hover and pins work there too |
+| Profile | Values along X or Y through the map, shown under it; drag the cut |
 | Several maps | Linked crosshair and zoom: one hover reads every map at that place; ⤢ enlarges one |
 | Image | The still picture; "Save image" in 2D/3D saves the view as shown |
 

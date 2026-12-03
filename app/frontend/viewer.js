@@ -8,9 +8,12 @@
  *   const v = new EctViewer({bar, card, onImage});   // onImage(true): show the PNG instead
  *   await v.load(id, url);  v.hide();  v.snapshot(); // snapshot = the current view as a PNG data: URL
  *
- * 2D: hover a point, click to pin it, drag to move, wheel to zoom.
- * 3D: drag to rotate, Shift+drag to move, wheel to zoom. Drawn by a small software renderer with
- * a depth buffer (a scan has ~15 000 points), so it needs no GPU and picks exactly.
+ * 2D: hover a point, click to pin it, drag to move, Ctrl+wheel (or a touchpad pinch) to zoom.
+ * 3D: drag to rotate, Shift+drag to move, Ctrl+wheel to zoom. Drawn by a small software renderer
+ * with a depth buffer (a scan has ~15 000 points), so it needs no GPU and picks exactly.
+ *
+ * The maps always fill one screen of the stage; the profile and the pinned points go under them
+ * and the plain mouse wheel scrolls down to them, so pinning or a profile never shrinks the maps.
  *
  * Coordinates: X to the right, Y down, in mm of the ORIGINAL grid. Scan point (col, row) covers
  * [col, col + 1) x [row, row + 1) times the pitch; its position is the centre of that cell.
@@ -280,13 +283,45 @@
   class EctViewer {
     constructor({ bar, card, onImage }) {
       this.bar = bar; this.card = card; this.onImage = onImage || (() => {});
+      this.stage = card.parentElement;    // the scrolling area the card sits in
       this.cache = new Map();             // id -> decoded figure
-      this.saved = new Map();             // id -> view state (mode, camera, zoom, pins)
+      this.saved = new Map();             // id -> view state (mode, camera, zoom, pins, scroll)
       this.fig = null; this.id = null; this.s = null;
       this.hover = null; this.cells = []; this.drag = null;
       this.buildDom();
       this.frame = 0; this.needBase = false; this.idle = 0;
       new ResizeObserver(() => { if (this.fig && !this.card.hidden) this.redraw(); }).observe(this.grid);
+      new ResizeObserver(() => this.fitScreen()).observe(this.stage);
+      // scrolling moves the map under a resting pointer: its readout would name the wrong point
+      this.stage.addEventListener('scroll', () => { if (this.hover && !this.drag) this.setHover(null); }, { passive: true });
+      this.fitScreen();
+    }
+
+    /** The maps get the whole visible height of the stage, whatever is pinned or profiled under them. */
+    fitScreen() {
+      const st = getComputedStyle(this.stage), cd = getComputedStyle(this.card);
+      const h = this.stage.clientHeight - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom)
+              - parseFloat(cd.paddingTop) - parseFloat(cd.paddingBottom);
+      const px = Math.max(300, Math.floor(h)) + 'px';
+      if (this.screen.style.height !== px) this.screen.style.height = px;
+    }
+
+    /** Scroll the stage just enough to show an element under the maps (smoothly). */
+    reveal(elm) {
+      const st = this.stage, top = st.getBoundingClientRect().top + st.clientTop;
+      const over = elm.getBoundingClientRect().bottom + parseFloat(getComputedStyle(st).paddingBottom) - (top + st.clientHeight);
+      if (over > 1) st.scrollTo({ top: st.scrollTop + over, behavior: 'smooth' });
+    }
+
+    /** "↓ Profile and 3 pinned points below": a pointer to what scrolled out of sight under the maps. */
+    updateMore() {
+      const parts = [], n = this.s ? this.s.pins.length : 0;
+      if (!this.prof.hidden) parts.push('profile');
+      if (n) parts.push(`${n} pinned point${n > 1 ? 's' : ''}`);
+      this.btnMore.hidden = !parts.length;
+      if (!parts.length) return;
+      const text = parts.join(' and ');
+      this.btnMore.textContent = '↓ ' + text[0].toUpperCase() + text.slice(1) + ' below';
     }
 
     buildDom() {
@@ -301,7 +336,11 @@
       }
       this.btnBoxes = button('Boxes', 'Show or hide the crack boxes', () => { this.s.boxes = !this.s.boxes; this.sync(); });
       this.btnSmooth = button('Smooth', 'Smooth between scan points, or one flat cell per measured point', () => { this.s.smooth = !this.s.smooth; this.sync(); });
-      this.btnProfile = button('Profile', 'Values along a cut through the map', () => { this.s.profile.on = !this.s.profile.on; this.sync(true); });
+      this.btnProfile = button('Profile', 'Values along a cut through the map (shown under the map)', () => {
+        this.s.profile.on = !this.s.profile.on;
+        this.sync(true);
+        if (this.s.profile.on) this.reveal(this.prof);
+      });
       this.presets = el('div', 'vw-group');
       for (const [name, az, elv] of [['Top', 0, 90], ['Front', 0, 18], ['Side', 90, 18]])
         this.presets.append(button(name, `Look from the ${name.toLowerCase()}`, () => { Object.assign(this.s.cam, HOME, { az, el: elv }); this.redraw(); }));
@@ -337,9 +376,17 @@
       this.prof.append(ph, this.profCanvas);
       this.pinBox = el('div', 'vw-pins');
       this.hint = el('div', 'vw-hint');
+      this.hintText = el('span');
+      this.btnMore = button('', 'Show the results under the map (or turn the mouse wheel)', () => this.reveal(this.card));
+      this.btnMore.classList.add('vw-more');
+      this.btnMore.hidden = true;
+      this.hint.append(this.hintText, this.btnMore);
       this.tip = el('div', 'vw-tip');
       this.tip.hidden = true;
-      c.append(this.sub, this.grid, this.prof, this.hint, this.pinBox, this.tip);
+      // one screen: title line, maps, hint; the profile and the pinned points come under it
+      this.screen = el('div', 'vw-screen');
+      this.screen.append(this.sub, this.grid, this.hint);
+      c.append(this.screen, this.prof, this.pinBox, this.tip);
     }
 
     // ---------------------------------------------------------------- loading
@@ -358,8 +405,11 @@
       }
       if (this.id !== id) return false;                // another figure was chosen meanwhile
       this.fig = fig;
-      this.s = this.saved.get(id) || this.freshState(fig);
+      const known = this.saved.get(id);
+      this.s = known || this.freshState(fig);
       this.sync(true);
+      this.stage.scrollTop = known ? known.scroll || 0 : 0;
+      if (!known && !this.prof.hidden) this.reveal(this.prof);            // a profile was asked for: show it
       return true;
     }
 
@@ -400,7 +450,11 @@
       return s;
     }
 
-    store() { if (this.id && this.s && this.fig) this.saved.set(this.id, this.s); }
+    store() {
+      if (!this.id || !this.s || !this.fig) return;
+      this.s.scroll = this.card.hidden ? 0 : this.stage.scrollTop;
+      this.saved.set(this.id, this.s);
+    }
 
     hide() {
       this.store();
@@ -450,8 +504,8 @@
       this.height.value = String(s.height);
       this.btnReset.hidden = image;
       this.btnAll.hidden = image || s.focus === null;
-      this.hint.textContent = image ? '' : d3 ? 'Drag: rotate · Shift+drag: move · Wheel: zoom · Click: pin a point'
-                                              : 'Hover: values · Click: pin a point · Drag: move · Wheel: zoom';
+      this.hintText.textContent = image ? '' : d3 ? 'Drag: rotate · Shift+drag: move · Ctrl+wheel: zoom · Click: pin a point'
+                                                  : 'Hover: values · Click: pin a point · Drag: move · Ctrl+wheel: zoom';
       this.bar.hidden = false;
       this.card.hidden = image;
       this.onImage(image);
@@ -1077,7 +1131,11 @@
       o.addEventListener('pointerleave', () => { if (!this.drag) this.setHover(null); });
       o.addEventListener('contextmenu', (e) => e.preventDefault());
       o.addEventListener('dblclick', (e) => { e.preventDefault(); });
-      o.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel(c, e); }, { passive: false });
+      o.addEventListener('wheel', (e) => {                                   // plain wheel: scroll to the results below
+        if (!e.ctrlKey || c.p.type === 'line') return;
+        e.preventDefault();
+        this.wheel(c, e);
+      }, { passive: false });
       o.addEventListener('keydown', (e) => { o.classList.add('keys'); this.key(c, e); });
       o.addEventListener('keyup', (e) => { if (e.key === 'Tab') o.classList.add('keys'); });
       o.addEventListener('blur', () => { o.classList.remove('keys'); if (this.hover && this.hover.keyboard) this.setHover(null); });
@@ -1247,6 +1305,7 @@
       const rows = this.pinRows(), box = this.pinBox;
       box.textContent = '';
       box.hidden = !rows.length;
+      this.updateMore();
       if (!rows.length) return;
       const multi = new Set(this.s.pins.map((q) => q.panel)).size > 1, cracks = rows.some((r) => r.crack), dist = rows.some((r) => r.dist !== null);
       const head = el('div', 'vw-pins-head');
@@ -1270,7 +1329,6 @@
         table.append(line);
       });
       box.append(head, table);
-      box.scrollTop = box.scrollHeight;
     }
 
     pinsText() {
