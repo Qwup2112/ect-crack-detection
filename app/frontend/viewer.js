@@ -5,8 +5,9 @@
  * shown here (hover, pins, profile, 3D) is read from those grids; nothing is simulated and no
  * value is read back from a colour.
  *
- *   const v = new EctViewer({bar, card, onImage});   // onImage(true): show the PNG instead
+ *   const v = new EctViewer({bar, card, onImage, onZoom}); // onImage(true): show the PNG instead
  *   await v.load(id, url);  v.hide();  v.snapshot(); // snapshot = the current view as a PNG data: URL
+ *   v.zoomBy(1.25);  v.zoomFit();  v.zoomLevel();    // the page's zoom buttons; onZoom() after every redraw
  *
  * 2D: hover a point, click to pin it, drag to move, Ctrl+wheel (or a touchpad pinch) to zoom.
  * 3D: drag to rotate, Shift+drag to move, Ctrl+wheel to zoom. Drawn by a small software renderer
@@ -27,6 +28,7 @@
   const CAMERA = 4.5;                 // camera distance, same units
   const HOME = { az: -28, el: 42, zoom: 1, px: 0, py: 0 };
   const MAX_PINS = 30, CACHE = 12;
+  const ZOOM_2D = [1, 40], ZOOM_3D = [0.4, 12];   // zoom limits (1 = the whole map fits)
 
   // ------------------------------------------------------------------ numbers
 
@@ -281,8 +283,8 @@
   // ------------------------------------------------------------------ the viewer
 
   class EctViewer {
-    constructor({ bar, card, onImage }) {
-      this.bar = bar; this.card = card; this.onImage = onImage || (() => {});
+    constructor({ bar, card, onImage, onZoom }) {
+      this.bar = bar; this.card = card; this.onImage = onImage || (() => {}); this.onZoom = onZoom || (() => {});
       this.stage = card.parentElement;    // the scrolling area the card sits in
       this.cache = new Map();             // id -> decoded figure
       this.saved = new Map();             // id -> view state (mode, camera, zoom, pins, scroll)
@@ -476,6 +478,55 @@
       this.sync();
     }
 
+    // ------------------------------------------------- zoom buttons (the page's − 100% + control)
+    /** 1 = the whole figure fits; null when there is nothing to zoom (Image mode: the page zooms the PNG). */
+    zoomLevel() {
+      if (!this.active) return null;
+      if (this.s.mode === '3d' && this.cells.some((c) => c.p.type === 'map')) return this.s.cam.zoom;
+      // only read: called between a figure switch and its layout too, so never create a view here
+      // (that would give the new figure a view made from the old cells and lose its crack window)
+      const c = this.cells.find((x) => x.p.type !== 'line' && this.fig.panels.includes(x.p));
+      if (!c) return null;
+      const v = this.s.views[c.p.link ? 'L:' + c.p.link : 'P:' + c.p.index];
+      return v ? (v.window ? null : v.z) : (c.p.window ? null : 1);
+    }
+    /** [smallest, largest] zoom: 2D maps stop at the whole map, the 3D surface may shrink below it. */
+    zoomRange() { return this.active && this.s.mode === '3d' && this.cells.some((c) => c.p.type === 'map') ? ZOOM_3D : ZOOM_2D; }
+    /** Zoom every map on screen around its centre (2D) or the 3D surface by k. */
+    zoomBy(k) {
+      if (!this.active) return;
+      if (this.s.mode === '3d' && this.cells.some((c) => c.p.type === 'map')) {
+        this.s.cam.zoom = clamp(this.s.cam.zoom * k, ...ZOOM_3D);
+        this.redraw(true);
+      } else {
+        const seen = new Set();                            // linked maps share one view: zoom it once
+        for (const c of this.cells) {
+          if (c.p.type === 'line') continue;
+          const v = this.viewOf(c.p);
+          if (!seen.has(v)) { seen.add(v); v.z = clamp(v.z * k, ...ZOOM_2D); }
+        }
+        this.redraw();
+      }
+      this.setHover(null);
+    }
+    /** Back to the whole figure; a 3D surface keeps its rotation. */
+    zoomFit() {
+      if (!this.active) return;
+      if (this.s.mode === '3d' && this.cells.some((c) => c.p.type === 'map')) {
+        Object.assign(this.s.cam, { zoom: 1, px: 0, py: 0 });
+        this.redraw();
+      } else {
+        for (const c of this.cells) {                      // the whole map, also for a figure opened zoomed on a crack
+          if (c.p.type === 'line') continue;
+          const v = this.viewOf(c.p), f = c.p.frame;
+          delete v.window;
+          Object.assign(v, { z: 1, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2 });
+        }
+        this.redraw();
+      }
+      this.setHover(null);
+    }
+
     // ---------------------------------------------------------------- state -> screen
 
     visiblePanels() {
@@ -589,6 +640,7 @@
       }
       for (const c of this.cells) this.paintOverlay(c);
       if (!this.prof.hidden) this.paintProfile();
+      this.onZoom();                                       // the page's zoom readout follows wheel, keys and buttons
     }
 
     sizeCanvas(cv, w, h) {
@@ -632,7 +684,7 @@
     // ---------------------------------------------------------------- 2D map
 
     viewOf(p) {
-      const key = p.link ? 'L:' + p.link : 'P:' + p.index, f = p.frame;
+      const key = p.link ? 'L:' + p.link : 'P:' + p.index, f = p.frame;   // zoomLevel() reads the same key
       let v = this.s.views[key];
       if (!v) {
         v = this.s.views[key] = { cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, z: 1 };
@@ -1152,11 +1204,11 @@
     wheel(c, e) {
       if (c.p.type === 'line') return;
       const k = Math.exp(-clamp(e.deltaY, -200, 200) * 0.0016);
-      if (this.s.mode === '3d' && c.p.type === 'map') { this.s.cam.zoom = clamp(this.s.cam.zoom * k, 0.4, 12); this.redraw(true); return; }
+      if (this.s.mode === '3d' && c.p.type === 'map') { this.s.cam.zoom = clamp(this.s.cam.zoom * k, ...ZOOM_3D); this.redraw(true); return; }
       this.zoomAt(c, e.offsetX, e.offsetY, k);
     }
     zoomAt(c, x, y, k) {
-      const v = this.viewOf(c.p), X = c.fr.ix(x), Y = c.fr.iy(y), z = clamp(v.z * k, 1, 40), r = v.z / z;
+      const v = this.viewOf(c.p), X = c.fr.ix(x), Y = c.fr.iy(y), z = clamp(v.z * k, ...ZOOM_2D), r = v.z / z;
       v.cx = X - (X - v.cx) * r; v.cy = Y - (Y - v.cy) * r; v.z = z;           // the point under the mouse stays put
       this.redraw();
       this.setHover(null);
@@ -1178,7 +1230,7 @@
       else if (e.key === 'Escape') this.setHover(null);
       else if (e.key === '+' || e.key === '=' || e.key === '-') {
         const k = e.key === '-' ? 0.8 : 1.25;
-        if (this.s.mode === '3d') { this.s.cam.zoom = clamp(this.s.cam.zoom * k, 0.4, 12); this.redraw(true); }
+        if (this.s.mode === '3d') { this.s.cam.zoom = clamp(this.s.cam.zoom * k, ...ZOOM_3D); this.redraw(true); }
         else this.zoomAt(c, c.area.L + c.area.pw / 2, c.area.T + c.area.ph / 2, k);
       } else if (e.key === '0') this.resetView();
       else return;

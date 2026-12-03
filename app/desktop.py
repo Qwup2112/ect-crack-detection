@@ -104,6 +104,19 @@ class Api:
         Path(dest).write_bytes(png)
         return {"saved": dest}
 
+    def pick_scans(self, start_dir=""):
+        """Open dialog that lists only TDMS files (several may be chosen). Returns the chosen
+        paths and their folder (the page starts there next time); [] when cancelled."""
+        start = Path(str(start_dir or ""))
+        if not str(start_dir or "") or not start.is_dir():
+            start = ROOT / "data"
+        res = self._window.create_file_dialog(webview.FileDialog.OPEN, directory=str(start), allow_multiple=True,
+                                              file_types=("TDMS scan files (*.tdms)",))
+        if not res:
+            return {"paths": []}
+        paths = [str(p) for p in ([res] if isinstance(res, str) else res)]
+        return {"paths": paths, "dir": str(Path(paths[0]).parent)}
+
     def _ask_dest(self, title):
         name = "".join(c if c.isalnum() or c in " ._-" else "_" for c in title).strip()[:80] or "ect_scan"
         res = self._window.create_file_dialog(webview.FileDialog.SAVE, directory=str(Path.home() / "Pictures"),

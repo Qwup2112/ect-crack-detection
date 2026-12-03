@@ -149,10 +149,10 @@ def _list_scans(ctx, a):
         n_lab = len(detect.load_labels(e["id"])[0]) if not e["status"].startswith(("empty", "unreadable")) else 0
         size = f"{e['size_x']}x{e['size_y']}" if "size_x" in e else "-"
         rows.append(f"{e['id']} | {e.get('sensor', '-')} | {e.get('amp', '-')} V | {e.get('freq', '-')} kHz | "
-                    f"{size} | {e['status']} | {n_lab} labels")
+                    f"{size} | {e['status']} | {n_lab} labels" + (f" | opened from {e['path']}" if e.get("opened") else ""))
     by_session = {}
     for e in sc.catalog():
-        s = by_session.setdefault(e["session"], [0, 0])
+        s = by_session.setdefault("files opened by the user" if e.get("opened") else e["session"], [0, 0])
         s[0] += 1
         s[1] += e["status"] == "ok"
     head = "Sessions: " + "; ".join(f"{k}: {v[1]}/{v[0]} files fully readable" for k, v in by_session.items())
@@ -178,6 +178,8 @@ def _scan_info(ctx, a):
         "in YOLO training set": detect.in_training_set(sid),
         "warnings": meta["warnings"] or "none",
     }
+    if sid.startswith(sc.OPENED_PREFIX):
+        info["opened from"] = meta["path"]
     return {"text": json.dumps(info, ensure_ascii=False, indent=1), "scan": sid}
 
 

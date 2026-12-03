@@ -41,6 +41,15 @@ The PC must be logged in to Claude Code (the `claude` command works). Log: `app/
 | `run_python` | **In-depth analysis**: the assistant writes and runs its own Python (statistics over many files, trends over frequency, FFT, histograms, any plot) |
 | `remember`, `recall`, `forget` | Long-term memory (preferences, things learned) |
 
+**Your own files:** the 📄 button next to the message box (or "Open a TDMS file to analyse…" on
+the start screen) opens a Windows dialog that lists only `.tdms` files, from any folder; several
+can be chosen. Each file is checked (it must be an ECT raster scan of this format, one value per
+scan point: a pulsed-ECT recording with a time trace at every point is refused, with the reason), shown above
+the message box, and sent with the next message ("Analyse this file" by default, or type your
+own request). The file stays where it is - nothing is copied into `data/` - and is known to every
+tool as `opened/<file name>` (remembered in `app/state/opened_scans.json`). Opened files have no
+labels, and YOLO was trained on this coupon only.
+
 The assistant **does the whole job itself**: for "analyse file X", "detect cracks" or "send the
 final result" it crops the border, boosts the contrast, detects, measures and reports in one
 answer, without stopping to ask at every step.
@@ -97,6 +106,8 @@ writes to `data/` and `results/labels/`, and a hook runs the smoke test after ev
 backend: the answer text streams in, an activity line says "Thinking…" or "Working…" (with the
 elapsed time) while the assistant is busy, each tool shows its status, figures appear on the right,
 "Open original" opens the image in the Windows image viewer, "Save image" opens a save dialog.
+The chat takes about a third of the window; drag the divider between chat and figures to change
+that (double-click it for the default width; the width is remembered).
 
 **The figures are interactive** (`app/frontend/viewer.js`, no library, works offline). They are
 drawn from the measured grids, not from a picture:
@@ -111,6 +122,7 @@ drawn from the measured grids, not from a picture:
 | Profile | Values along X or Y through the map, shown under it; drag the cut |
 | Several maps | Linked crosshair and zoom: one hover reads every map at that place; ⤢ enlarges one |
 | Image | The still picture; "Save image" in 2D/3D saves the view as shown |
+| − 100% + | Zoom buttons at the top, next to "Save image", for every figure: 2D maps (around the centre), the 3D surface and still pictures (Ctrl+wheel at the mouse, click to zoom in there, drag to move). The percentage shows the zoom; clicking it shows the whole figure again |
 
 Keyboard on a map: arrows move the point (Shift = 10 points; in 3D, Shift+arrows rotate), Enter pins,
 + / - zoom, 0 resets. Custom plots from `run_python` stay pictures, except maps shown with `show_map`.

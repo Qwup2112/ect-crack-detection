@@ -5,7 +5,13 @@ TDMS layout of this dataset (verified on all 101 readable files):
     group "Waveform"                  -> 1 channel, sizeX*sizeY values, serpentine raster
                                          (X fast, Y slow, odd lines recorded right-to-left)
 Filenames carry the measurement parameters in five naming variants (see NAME_RE).
+
+Scans are data/ files (id = path under data/ without .tdms) or files the user opened from
+anywhere with the file button (id = "opened/<file name>"). Opened files are used where they
+are, never copied; app/state/opened_scans.json remembers which path each id stands for.
 """
+import json
+import os
 import re
 import threading
 from pathlib import Path
@@ -13,9 +19,11 @@ from pathlib import Path
 import numpy as np
 from nptdms import TdmsFile
 
-from .paths import DATA_DIR
+from .paths import DATA_DIR, OPENED_FILE
 
 META_GROUP, WAVE_GROUP = "Freq_Sampling_SizeX_SizeY", "Waveform"
+OPENED_PREFIX = "opened/"
+MAX_OPENED = 100                     # the oldest opened files are forgotten beyond this
 
 # 4lop_R_amp_1.3V_fre_200k_lf_1mm_145x95mm | 4lop_R_amp_4V_fre_10k_lf_1mm |
 # R_amp_3V_freq_20K_liffoff_1mm | R_amp_4V_fre_100k_lf_1mm_tron | R_default (templates)
@@ -33,16 +41,43 @@ def parse_name(path):
     return {k: v for k, v in m.groupdict().items() if v} if m else {}
 
 
+def _same_file(a, b):
+    return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+
+def opened_files():
+    """The files opened with the file button: [{"id", "path"}], oldest first."""
+    try:
+        items = json.loads(OPENED_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [e for e in items if isinstance(e, dict) and str(e.get("id", "")).startswith(OPENED_PREFIX) and e.get("path")]
+
+
 def scan_id(path):
-    """Stable short id: path under data/ without the extension, forward slashes."""
+    """Stable short id: path under data/ without the extension, forward slashes; an opened
+    file's own id."""
     p = Path(path).resolve()
     try:
         return p.relative_to(DATA_DIR.resolve()).with_suffix("").as_posix()
     except ValueError:
-        return p.with_suffix("").name
+        pass
+    for e in opened_files():
+        if _same_file(e["path"], p):
+            return e["id"]
+    return p.with_suffix("").name
 
 
 def scan_path(sid):
+    if sid.startswith(OPENED_PREFIX):
+        for e in opened_files():
+            if e["id"] == sid:
+                p = Path(e["path"])
+                if not p.is_file():
+                    raise FileNotFoundError(f"the opened file {p} is no longer there (moved or deleted); "
+                                            "open it again with the file button")
+                return p
+        raise ValueError(f"'{sid}' is not an opened file any more; open it again with the file button")
     p = (DATA_DIR / f"{sid}.tdms").resolve()
     if not p.is_relative_to(DATA_DIR.resolve()):
         raise ValueError(f"'{sid}' is outside the data folder")
@@ -79,6 +114,14 @@ def fix_scan_direction(grid, max_shift=MAX_LAG_PX):
     return out, k, offset
 
 
+def _per_point(n, size_x, size_y):
+    """Why a recording with more values than its grid is not a raster scan."""
+    k = n / (size_x * size_y)
+    what = f"{k:g} values per scan point" + (" (a time trace at every point, as pulsed ECT records)"
+                                              if k == int(k) else "")
+    return f"{n:,} values for a {size_x} x {size_y} grid - {what}; this app reads one value per point"
+
+
 def _read(path):
     """The recording as stored: (values in recording order, freq_hz, size_x, size_y, truncated
     rows, warnings). Truncated recordings keep their complete rows only (never padded)."""
@@ -93,6 +136,8 @@ def _read(path):
     size_x, size_y = int(round(size_x)), int(round(size_y))
     raw = np.asarray(tdms[WAVE_GROUP].channels()[0][:], dtype=float)
     warnings, truncated = [], 0
+    if raw.size > size_x * size_y:
+        raise ValueError(f"{path.name}: not a raster scan: {_per_point(raw.size, size_x, size_y)}")
     if raw.size != size_x * size_y:
         full = int(raw.size // size_x)
         truncated = size_y - full
@@ -145,6 +190,8 @@ def load_scan(path):
 
 _catalog_lock = threading.Lock()
 _catalog = {"key": None, "items": []}
+_opened_meta = {}                    # (id, path, mtime) -> catalogue entry of an opened file
+_opened_lock = threading.Lock()
 
 
 def _quick_meta(path):
@@ -160,20 +207,71 @@ def _quick_meta(path):
             sx, sy = int(round(m[2])), int(round(m[3]))
             n = len(f[WAVE_GROUP].channels()[0])
         entry.update(size_x=sx, size_y=sy, freq_hz=float(m[0]))
-        entry["status"] = "ok" if n == sx * sy else f"truncated ({sy - n // sx} rows missing)"
+        if n > sx * sy > 0:                                # e.g. a pulsed-ECT time trace at every point
+            entry["status"] = f"not a raster scan: {_per_point(n, sx, sy)}"
+        else:
+            entry["status"] = "ok" if n == sx * sy else f"truncated ({sy - n // sx} rows missing)"
     except Exception as e:                                 # unreadable file: say so, keep going
         entry["status"] = f"unreadable: {e}"
     return entry
 
 
-def catalog():
-    """Every .tdms under data/, with parameters and status. Cached until a file changes."""
+def catalog(opened=True):
+    """Every .tdms under data/, then the opened files still on disk (opened=False: data/ only,
+    for the benchmark and the model checks). Parameters and status, cached until a file changes."""
     files = sorted(DATA_DIR.rglob("*.tdms"))
     key = tuple((str(p), p.stat().st_mtime) for p in files)
     with _catalog_lock:
         if _catalog["key"] != key:
             _catalog.update(key=key, items=[_quick_meta(p) for p in files])
-        return list(_catalog["items"])
+        items = list(_catalog["items"])
+        for e in opened_files() if opened else []:
+            p = Path(e["path"])
+            try:
+                k = (e["id"], str(p), p.stat().st_mtime)
+            except OSError:                                # moved or deleted: left out
+                continue
+            if k not in _opened_meta:
+                _opened_meta[k] = {**_quick_meta(p), "id": e["id"], "opened": True, "path": str(p)}
+            items.append(_opened_meta[k])
+        return items
+
+
+def open_file(path):
+    """Make a TDMS file the user picked usable by every tool. A file under data/ keeps its own
+    id; any other gets "opened/<file name>" (with _2, _3 ... when another file has that name).
+    Returns its catalogue entry (with "path"); ValueError when it is not a scan this app reads."""
+    p = Path(str(path).strip().strip('"'))
+    if p.suffix.lower() != ".tdms":
+        raise ValueError(f"{p.name}: only .tdms scan files can be opened")
+    if not p.is_file():
+        raise ValueError(f"{p}: file not found")
+    p = p.resolve()
+    entry = _quick_meta(p)
+    if entry["status"].startswith(("empty", "unreadable")):
+        raise ValueError(f"{p.name}: {entry['status']} - not an ECT raster scan this app can read "
+                         f"(it needs the '{META_GROUP}' and '{WAVE_GROUP}' groups)")
+    if entry["status"].startswith("not a raster"):
+        raise ValueError(f"{p.name}: {entry['status']}")
+    if p.is_relative_to(DATA_DIR.resolve()):
+        return {**entry, "path": str(p)}
+    with _opened_lock:
+        items = opened_files()
+        old = next((e for e in items if _same_file(e["path"], p)), None)
+        if old is not None:                                # opened before: same id, now the most recent
+            sid = old["id"]
+            items.remove(old)
+        else:
+            taken = {e["id"].lower() for e in items}
+            sid, n = OPENED_PREFIX + p.stem, 2
+            while sid.lower() in taken:
+                sid, n = f"{OPENED_PREFIX}{p.stem}_{n}", n + 1
+        items = (items + [{"id": sid, "path": str(p)}])[-MAX_OPENED:]
+        OPENED_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = OPENED_FILE.with_suffix(".tmp")              # readers (run_python's child) never see half a file
+        tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(OPENED_FILE)
+    return {**entry, "id": sid, "opened": True, "path": str(p)}
 
 
 def _tokens(entry):
@@ -219,6 +317,15 @@ def find_scans(query, readable_only=True):
 
 def resolve(query):
     """One scan id for `query`, or ValueError naming the candidates."""
+    q = query.strip()
+    if q.lower().startswith(OPENED_PREFIX):        # an opened file's id: that file exactly, never a look-alike
+        for e in opened_files():
+            if e["id"].lower() == q.lower():
+                if not Path(e["path"]).is_file():
+                    raise ValueError(f"the opened file {e['path']} is no longer there (moved or deleted); "
+                                     "open it again with the file button")
+                return e["id"]
+        raise ValueError(f"'{q}' is not an opened file any more; open it again with the file button")
     hits = find_scans(query)
     if len(hits) > 1 and "tron" not in query.lower():
         plain = [h for h in hits if not h.get("variant")]   # '_tron' only when asked for

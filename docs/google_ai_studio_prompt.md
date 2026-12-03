@@ -33,7 +33,9 @@ questions or drawing commands ("Draw the heatmap of file R 1.7V 300k", "Crop the
   RIGHT = the image results
 
 LAYOUT (desktop, full window, no page scroll)
-- Two columns: left 40% (min 360px), right 60%. Under 900px wide, stack left above right.
+- Two columns: left 32% (min 340px), right the rest. A thin divider between them can be dragged
+  to resize the chat (up to 55%; double-click = default; the width is remembered). Under 900px
+  wide, stack left above right.
 - LEFT column, top to bottom:
   1. Top bar: app name with a small logo drawn in CSS or inline SVG (three concentric copper
      rings, like an eddy-current coil); a status dot (green = ready, amber pulsing = answering,
@@ -58,14 +60,22 @@ LAYOUT (desktop, full window, no page scroll)
        "Boost the contrast of cam_4lop_1 R 4V 10k so the cracks stand out",
        "Detect cracks in file R 1.7V 300k", "Compare R and P of cambien 1.3V 200k 145x95".
   3. Composer: auto-growing textarea (max ~6 lines), placeholder "Type a question or a drawing
-     command… (Enter to send, Shift+Enter for a new line)". Enter sends, Shift+Enter adds a
+     command…" (tooltip "Enter sends · Shift+Enter starts a new line"). Enter sends, Shift+Enter adds a
      line. The "Send" button becomes "Stop" while an answer streams; pressing it aborts the
-     request.
+     request. Left of the textarea a file button (📄) opens TDMS files (desktop window:
+     window.pywebview.api.pick_scans(start_dir) -> {paths, dir}; each path goes to
+     POST /api/scans/open). Opened files show as chips above the box (× removes one; a red chip
+     says why a file was refused) and are sent with the next message, prefixed with the line
+     "[File opened with the file button: <id> (<path>)]"; an empty box sends "Analyse this file".
+     The start screen has an "Open a TDMS file to analyse…" chip doing the same.
 - RIGHT column, top to bottom:
-  1. Top bar: title of the image on display (ellipsis if long) and an "Open original" link that
-     opens the PNG in a new tab.
+  1. Top bar: title of the image on display (ellipsis if long), a zoom control "− 100% +" (the
+     percentage = zoom of what is shown, 100% = the whole figure fits; clicking it fits again;
+     interactive maps zoom through viewer.js zoomBy / zoomFit / zoomLevel / zoomRange), "Save
+     image" and an "Open original" link that opens the PNG in a new tab.
   2. Stage: the current image on a white rounded card with a soft shadow, fitted to the area
-     (object-fit: contain). Click toggles 100% zoom with scrolling; click again to fit.
+     (object-fit: contain). Click zooms in to 200% at that point (click again to fit), Ctrl+wheel
+     zooms at the mouse (up to 800%), drag moves the zoomed picture; the stage scrolls.
      When there is no image: a dashed placeholder "Figures drawn by the assistant appear here."
   3. Caption line (small, muted).
   4. Filmstrip: horizontal thumbnails (64px high) of every image in this chat, newest at the
@@ -99,6 +109,10 @@ BACKEND CONTRACT (same origin, use relative URLs, do not change)
   the filmstrip of the saved session.
 - POST /api/session/{session_id}/reset  -> called by "New chat", then clear the UI.
 - Images: GET <url> returns a PNG; GET <data_url> returns the figure's grids as JSON (for viewer.js).
+- POST /api/scans/open, JSON body {"path": string} -> the file's catalogue entry
+  {id, path, status, sensor, amp, freq, freq_hz, size_x, size_y, ...}; 422 {detail} when it is
+  not a .tdms file or not a readable ECT scan. A file under data/ keeps its own id; any other
+  gets "opened/<file name>".
 - Keep session_id and the last 60 chat messages (role + text) in localStorage and re-render
   them on load.
 

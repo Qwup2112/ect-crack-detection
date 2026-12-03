@@ -137,6 +137,20 @@ def scans():
     return scan.catalog()
 
 
+class OpenIn(BaseModel):
+    path: str
+
+
+@app.post("/api/scans/open")
+def open_scan(body: OpenIn):
+    """A TDMS file the user picked with the file button (desktop Open dialog): from now on every
+    tool knows it by the returned id. 422 with the reason when it is not a readable scan."""
+    try:
+        return scan.open_file(body.path)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
 @app.get("/api/memory")
 def get_memory():
     return memory.all_items()

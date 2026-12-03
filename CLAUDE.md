@@ -8,6 +8,10 @@ Claude agent answers in English and its tools draw the figures. The previous Tki
 ## Layout
 
 - `data/` - raw TDMS scans. **Read-only** (denied in .claude/settings.json).
+- Files the user opens with the 📄 button (desktop.py `pick_scans`, POST /api/scans/open,
+  scan.open_file) stay where they are and get the id `opened/<stem>`; `app/state/opened_scans.json`
+  maps ids to paths (scan_path/scan_id/catalog read it, also in run_python's child). The
+  benchmark, the ONNX check and the smoke test use `catalog(opened=False)` (data/ only).
 - `results/labels/` - DRAFT crack labels; only a person edits them (denied too).
 - `results/model/crack_yolo.pt` - trained YOLO11n weights (gitignored, keep the file).
   `crack_yolo.onnx` is its export, what the app actually runs (onnxruntime, ~50 MB instead of
@@ -46,7 +50,8 @@ Claude agent answers in English and its tools draw the figures. The previous Tki
 - `app/frontend/viewer.js` + `viewer.css` - the interactive figures on the right (plain JS, no
   library, offline): hover readout, pins, zoom, profile, 2D/3D. The maps always fill one screen of
   the stage; the profile and the pin table go under them and the stage scrolls (plain wheel
-  scrolls, Ctrl+wheel zooms), so pinning never shrinks a map. The 3D is a software renderer with
+  scrolls, Ctrl+wheel zooms), so pinning never shrinks a map. The top bar's − 100% + control zooms
+  whatever is shown (viewer.js zoomBy/zoomFit/zoomLevel for maps, index.html setImageZoom for pictures). The 3D is a software renderer with
   a depth buffer, on purpose (no GPU, exact picking). Every number comes from interactive.py's
   grids. A tool that draws a map must return both `png` (for the model, saving and the filmstrip)
   and `data` (interactive.figure); a figure without `data` is shown as a picture. The data is
