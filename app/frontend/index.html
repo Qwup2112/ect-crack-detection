@@ -786,6 +786,59 @@
       pointer-events: none;
     }
 
+    /* Zoom control: − 100% + (the percentage fits the whole figure again) */
+    .zoom-ctl {
+      display: inline-flex;
+      align-items: stretch;
+      flex-shrink: 0;
+      height: 28px;
+      border: 1px solid var(--border-highlight);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-right: 4px;
+    }
+
+    .zoom-ctl[hidden] {
+      display: none;
+    }
+
+    .zoom-ctl button {
+      background: transparent;
+      border: none;
+      color: var(--copper-400);
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 1;
+      min-width: 30px;
+      padding: 0 6px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .zoom-ctl #zoom-level {
+      min-width: 54px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: #e2e8f0;
+      border-left: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .zoom-ctl button:hover:not(:disabled) {
+      background: rgba(200, 125, 85, 0.12);
+      color: #ffedd5;
+    }
+
+    .zoom-ctl button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .zoom-ctl button:focus-visible {
+      outline: 2px solid var(--copper-500);
+      outline-offset: -2px;
+    }
+
     /* RIGHT COLUMN: 2. Stage Area */
     .right-stage-wrapper {
       /* takes exactly the space left (never sized by its content, which may be taller and scroll);
@@ -840,6 +893,10 @@
     .stage-card.zoomed .stage-image {
       max-width: none;
       max-height: none;
+    }
+
+    .stage-card.panning {
+      cursor: grabbing;
     }
 
     /* Dashed placeholder when no image */
@@ -1097,6 +1154,12 @@
           <span class="right-image-title" id="stage-title">No image selected</span>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
+          <!-- Zoom of the figure on display: interactive maps (2D / 3D) and still pictures alike -->
+          <div class="zoom-ctl" id="zoom-ctl" role="group" aria-label="Zoom" hidden>
+            <button type="button" id="zoom-out" title="Zoom out (or Ctrl + mouse wheel)" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-level" title="Fit: show the whole figure" aria-label="Fit the whole figure">100%</button>
+            <button type="button" id="zoom-in" title="Zoom in (or Ctrl + mouse wheel)" aria-label="Zoom in">+</button>
+          </div>
           <a href="#" class="link-open-original disabled" id="btn-download-image" download="ect_scan.png" title="Save the PNG to this computer">
             Save image
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1123,7 +1186,7 @@
       <div class="right-stage-wrapper" id="stage-wrapper">
         <div class="vw-card" id="viewer-card" hidden></div>
 
-        <div class="stage-card" id="stage-card" style="display: none;" title="Click to zoom to 100% / fit">
+        <div class="stage-card" id="stage-card" style="display: none;" title="Click: zoom in here / back to the whole picture · Ctrl+wheel: zoom · Drag: move">
           <img src="" alt="" class="stage-image" id="stage-image">
         </div>
 
@@ -1201,7 +1264,9 @@
         onImage: (show) => {
           stageCard.style.display = show ? 'flex' : 'none';
           btnDownloadImage.title = show ? 'Save the PNG to this computer' : 'Save the view as shown (PNG)';
-        }
+          updateZoomUI();
+        },
+        onZoom: () => updateZoomUI()
       });
 
       const SUGGESTIONS = [
@@ -1429,7 +1494,7 @@
         stageImage.src = item.url;
         stageImage.alt = item.title;
         stagePlaceholder.style.display = 'none';
-        stageCard.classList.remove('zoomed');
+        setImageZoom(1);
         showFigure(item);
         linkOpenOriginal.href = item.url;
         linkOpenOriginal.classList.remove('disabled');
@@ -1453,6 +1518,7 @@
         viewer.hide();
         stageCard.style.display = 'flex';
         btnDownloadImage.title = 'Save the PNG to this computer';
+        updateZoomUI();
       }
 
       function addImageToGallery(img) {
@@ -1480,7 +1546,86 @@
         filmstrip.scrollLeft = filmstrip.scrollWidth;
       }
 
-      stageCard.addEventListener('click', () => stageCard.classList.toggle('zoomed'));
+      // ---------------------------------------------------- zoom
+      // One control for whatever is on display: the interactive maps zoom in viewer.js (2D: around
+      // the centre, down to the whole map; 3D: the surface), a still picture zooms here (1 = fits).
+      const zoomCtl = document.getElementById('zoom-ctl');
+      const zoomOutBtn = document.getElementById('zoom-out');
+      const zoomLevelBtn = document.getElementById('zoom-level');
+      const zoomInBtn = document.getElementById('zoom-in');
+      const stageWrapper = document.getElementById('stage-wrapper');
+      const IMG_ZOOM = [1, 8], ZOOM_STEP = 1.25;
+      let imgZoom = 1, imgFitW = 0;
+      const pictureShown = () => stageCard.style.display === 'flex' && !!activeImageId;
+
+      function updateZoomUI() {
+        const pic = pictureShown();
+        const z = pic ? imgZoom : viewer.zoomLevel();
+        zoomCtl.hidden = z == null;
+        if (z == null) return;
+        const [lo, hi] = pic ? IMG_ZOOM : viewer.zoomRange();
+        zoomLevelBtn.textContent = Math.round(z * 100) + '%';
+        zoomOutBtn.disabled = z <= lo * 1.001;
+        zoomInBtn.disabled = z >= hi * 0.999;
+      }
+
+      /** Zoom the picture to z (1 = fits); the point (ax, ay) in window pixels stays put (default: the middle). */
+      function setImageZoom(z, ax, ay) {
+        z = Math.min(IMG_ZOOM[1], Math.max(IMG_ZOOM[0], z));
+        const box = stageWrapper.getBoundingClientRect();
+        const before = stageImage.getBoundingClientRect();
+        if (ax === undefined) { ax = box.left + box.width / 2; ay = box.top + box.height / 2; }
+        if (imgZoom === 1) imgFitW = before.width;          // the fitted width, measured while fitted (0 while loading)
+        const fx = before.width ? (ax - before.left) / before.width : 0.5;
+        const fy = before.height ? (ay - before.top) / before.height : 0.5;
+        if (z === 1 || !imgFitW) {
+          imgZoom = 1;
+          stageCard.classList.remove('zoomed');
+          stageImage.style.width = '';
+        } else {
+          imgZoom = z;
+          stageCard.classList.add('zoomed');
+          stageImage.style.width = Math.round(imgFitW * z) + 'px';
+          const after = stageImage.getBoundingClientRect();
+          stageWrapper.scrollLeft += after.left + fx * after.width - ax;
+          stageWrapper.scrollTop += after.top + fy * after.height - ay;
+        }
+        updateZoomUI();
+      }
+
+      zoomInBtn.addEventListener('click', () => pictureShown() ? setImageZoom(imgZoom * ZOOM_STEP) : viewer.zoomBy(ZOOM_STEP));
+      zoomOutBtn.addEventListener('click', () => pictureShown() ? setImageZoom(imgZoom / ZOOM_STEP) : viewer.zoomBy(1 / ZOOM_STEP));
+      zoomLevelBtn.addEventListener('click', () => pictureShown() ? setImageZoom(1) : viewer.zoomFit());
+
+      // the picture: Ctrl+wheel zooms at the mouse, a click zooms in there (or back to fit), a drag moves it
+      stageCard.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;                         // the plain wheel scrolls, as on the maps
+        e.preventDefault();
+        setImageZoom(imgZoom * Math.exp(-Math.max(-200, Math.min(200, e.deltaY)) * 0.0016), e.clientX, e.clientY);
+      }, { passive: false });
+      let pan = null;
+      stageCard.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        pan = { x: e.clientX, y: e.clientY, sl: stageWrapper.scrollLeft, st: stageWrapper.scrollTop, moved: false };
+      });
+      stageCard.addEventListener('pointermove', (e) => {
+        if (!pan) return;
+        const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+        if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+        if (!pan.moved) { pan.moved = true; stageCard.setPointerCapture(e.pointerId); stageCard.classList.add('panning'); }
+        stageWrapper.scrollLeft = pan.sl - dx;
+        stageWrapper.scrollTop = pan.st - dy;
+      });
+      const endPan = (e) => {
+        if (!pan) return;
+        const p = pan;
+        pan = null;
+        stageCard.classList.remove('panning');
+        if (!p.moved && e.type === 'pointerup') setImageZoom(imgZoom > 1 ? 1 : 2, e.clientX, e.clientY);
+      };
+      stageCard.addEventListener('pointerup', endPan);
+      stageCard.addEventListener('pointercancel', endPan);
+      window.addEventListener('resize', () => { if (pictureShown() && imgZoom > 1) { imgFitW = 0; setImageZoom(1); } });
 
       // Desktop window: open the PNG in the Windows image viewer / save it with a dialog.
       const desktopApi = () => (window.pywebview && window.pywebview.api) || null;
@@ -1824,6 +1969,7 @@
         activeImageId = null;
         viewer.forget();
         stageCard.style.display = 'none';
+        setImageZoom(1);
         stagePlaceholder.style.display = 'flex';
         stageTitle.textContent = 'No image selected';
         stageCaption.textContent = '';

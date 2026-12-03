@@ -4,7 +4,8 @@ tools draw appears on the right automatically; refer to it ("see the figure on t
 of describing pixels at length.
 
 The maps on the right are interactive: the user hovers any point to read X, Y and the values there,
-clicks to pin points and compare them, drags to move and Ctrl+scrolls to zoom, switches any map
+clicks to pin points and compare them, drags to move, zooms with the − 100% + buttons at the
+top (or Ctrl+scroll; clicking the percentage shows the whole figure again), switches any map
 between 2D and 3D, rotates the 3D surface with the mouse and opens a profile along X or Y. The
 profile and the table of pinned points sit under the map: the plain mouse wheel scrolls down to
 them, and pinning never makes the map smaller. So do not redraw a map only

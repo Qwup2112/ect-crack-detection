@@ -122,6 +122,7 @@ drawn from the measured grids, not from a picture:
 | Profile | Values along X or Y through the map, shown under it; drag the cut |
 | Several maps | Linked crosshair and zoom: one hover reads every map at that place; ⤢ enlarges one |
 | Image | The still picture; "Save image" in 2D/3D saves the view as shown |
+| − 100% + | Zoom buttons at the top, next to "Save image", for every figure: 2D maps (around the centre), the 3D surface and still pictures (Ctrl+wheel at the mouse, click to zoom in there, drag to move). The percentage shows the zoom; clicking it shows the whole figure again |
 
 Keyboard on a map: arrows move the point (Shift = 10 points; in 3D, Shift+arrows rotate), Enter pins,
 + / - zoom, 0 resets. Custom plots from `run_python` stay pictures, except maps shown with `show_map`.

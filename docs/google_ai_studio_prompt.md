@@ -69,10 +69,13 @@ LAYOUT (desktop, full window, no page scroll)
      "[File opened with the file button: <id> (<path>)]"; an empty box sends "Analyse this file".
      The start screen has an "Open a TDMS file to analyse…" chip doing the same.
 - RIGHT column, top to bottom:
-  1. Top bar: title of the image on display (ellipsis if long) and an "Open original" link that
-     opens the PNG in a new tab.
+  1. Top bar: title of the image on display (ellipsis if long), a zoom control "− 100% +" (the
+     percentage = zoom of what is shown, 100% = the whole figure fits; clicking it fits again;
+     interactive maps zoom through viewer.js zoomBy / zoomFit / zoomLevel / zoomRange), "Save
+     image" and an "Open original" link that opens the PNG in a new tab.
   2. Stage: the current image on a white rounded card with a soft shadow, fitted to the area
-     (object-fit: contain). Click toggles 100% zoom with scrolling; click again to fit.
+     (object-fit: contain). Click zooms in to 200% at that point (click again to fit), Ctrl+wheel
+     zooms at the mouse (up to 800%), drag moves the zoomed picture; the stage scrolls.
      When there is no image: a dashed placeholder "Figures drawn by the assistant appear here."
   3. Caption line (small, muted).
   4. Filmstrip: horizontal thumbnails (64px high) of every image in this chat, newest at the
