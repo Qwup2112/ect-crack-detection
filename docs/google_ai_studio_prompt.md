@@ -62,7 +62,12 @@ LAYOUT (desktop, full window, no page scroll)
   3. Composer: auto-growing textarea (max ~6 lines), placeholder "Type a question or a drawing
      command…" (tooltip "Enter sends · Shift+Enter starts a new line"). Enter sends, Shift+Enter adds a
      line. The "Send" button becomes "Stop" while an answer streams; pressing it aborts the
-     request.
+     request. Left of the textarea a file button (📄) opens TDMS files (desktop window:
+     window.pywebview.api.pick_scans(start_dir) -> {paths, dir}; each path goes to
+     POST /api/scans/open). Opened files show as chips above the box (× removes one; a red chip
+     says why a file was refused) and are sent with the next message, prefixed with the line
+     "[File opened with the file button: <id> (<path>)]"; an empty box sends "Analyse this file".
+     The start screen has an "Open a TDMS file to analyse…" chip doing the same.
 - RIGHT column, top to bottom:
   1. Top bar: title of the image on display (ellipsis if long) and an "Open original" link that
      opens the PNG in a new tab.
@@ -101,6 +106,10 @@ BACKEND CONTRACT (same origin, use relative URLs, do not change)
   the filmstrip of the saved session.
 - POST /api/session/{session_id}/reset  -> called by "New chat", then clear the UI.
 - Images: GET <url> returns a PNG; GET <data_url> returns the figure's grids as JSON (for viewer.js).
+- POST /api/scans/open, JSON body {"path": string} -> the file's catalogue entry
+  {id, path, status, sensor, amp, freq, freq_hz, size_x, size_y, ...}; 422 {detail} when it is
+  not a .tdms file or not a readable ECT scan. A file under data/ keeps its own id; any other
+  gets "opened/<file name>".
 - Keep session_id and the last 60 chat messages (role + text) in localStorage and re-render
   them on load.
 

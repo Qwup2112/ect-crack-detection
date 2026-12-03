@@ -37,7 +37,7 @@ def export():
 
 def compare():
     bad, n_boxes, worst = [], 0, 0.0
-    ok = [e for e in scan.catalog() if e["status"] == "ok" or e["status"].startswith("truncated")]
+    ok = [e for e in scan.catalog(opened=False) if e["status"] == "ok" or e["status"].startswith("truncated")]
     for e in ok:
         grid, _ = scan.load_scan(scan.scan_path(e["id"]))
         a = detect.yolo_detect(grid, CONF, drop_edge=False, backend="torch")

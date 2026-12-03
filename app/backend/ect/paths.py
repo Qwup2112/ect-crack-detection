@@ -16,6 +16,7 @@ STATE_DIR = APP_DIR / "state"
 IMAGES_DIR = STATE_DIR / "images"
 LOG_DIR = STATE_DIR / "logs"
 MEMORY_FILE = STATE_DIR / "memory.json"
+OPENED_FILE = STATE_DIR / "opened_scans.json"    # TDMS files the user opened from outside data/
 AGENT_HOME = APP_DIR / "agent_home"
 
 

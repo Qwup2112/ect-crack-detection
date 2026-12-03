@@ -8,6 +8,10 @@ Claude agent answers in English and its tools draw the figures. The previous Tki
 ## Layout
 
 - `data/` - raw TDMS scans. **Read-only** (denied in .claude/settings.json).
+- Files the user opens with the 📄 button (desktop.py `pick_scans`, POST /api/scans/open,
+  scan.open_file) stay where they are and get the id `opened/<stem>`; `app/state/opened_scans.json`
+  maps ids to paths (scan_path/scan_id/catalog read it, also in run_python's child). The
+  benchmark, the ONNX check and the smoke test use `catalog(opened=False)` (data/ only).
 - `results/labels/` - DRAFT crack labels; only a person edits them (denied too).
 - `results/model/crack_yolo.pt` - trained YOLO11n weights (gitignored, keep the file).
   `crack_yolo.onnx` is its export, what the app actually runs (onnxruntime, ~50 MB instead of

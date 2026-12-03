@@ -59,7 +59,7 @@ DETECTORS = [("YOLO conf 0.25", "yolo", 0.25), ("YOLO conf 0.5 (default)", "yolo
 
 def load_all(quick):
     items = []
-    for e in sc.catalog():
+    for e in sc.catalog(opened=False):                 # the dataset only, not files the user opened
         if e["status"].startswith(("empty", "unreadable")):
             continue
         try:

@@ -582,6 +582,120 @@
       overflow-y: hidden;
     }
 
+    /* File button (open TDMS scans) and the opened files waiting to be sent */
+    .btn-attach {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: 1px solid var(--border-highlight);
+      border-radius: 6px;
+      color: var(--copper-400);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-attach:hover:not(:disabled) {
+      background: var(--bg-dark-3);
+      border-color: var(--copper-500);
+      color: #ffedd5;
+    }
+
+    .btn-attach:disabled {
+      opacity: 0.45;
+      cursor: progress;
+    }
+
+    .attach-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .attach-row[hidden] {
+      display: none;
+    }
+
+    .file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      min-width: 0;
+      padding: 4px 6px 4px 9px;
+      border-radius: 7px;
+      background: #182230;
+      border: 1px solid rgba(200, 125, 85, 0.4);
+      color: #ffedd5;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .file-chip .file-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    .file-chip .file-meta {
+      flex: none;
+      color: var(--text-muted);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .file-chip .file-remove {
+      flex: none;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+      padding: 0 3px;
+      font-family: inherit;
+    }
+
+    .file-chip .file-remove:hover {
+      color: #ffffff;
+    }
+
+    .file-chip.error {
+      border-color: rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.08);
+      color: #fecaca;
+      white-space: normal;
+    }
+
+    .file-chip.error .file-name {
+      white-space: normal;
+      font-weight: 400;
+    }
+
+    .msg-user .msg-files {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+
+    .msg-user .file-chip {
+      background: rgba(0, 0, 0, 0.18);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      padding-right: 9px;
+    }
+
+    .msg-user .file-chip .file-meta {
+      color: rgba(255, 255, 255, 0.75);
+    }
+
     .btn-action {
       background: var(--copper-600);
       color: #ffffff;
@@ -943,7 +1057,19 @@
 
       <!-- 3. Composer -->
       <footer class="composer-area">
+        <!-- TDMS files opened with the file button: sent with the next message -->
+        <div class="attach-row" id="attach-row" hidden></div>
         <form class="composer-box" id="composer-form">
+          <button type="button" class="btn-attach" id="btn-attach" title="Open TDMS scan files to analyse (from any folder)"
+                  aria-label="Open TDMS scan files">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 3 14 8 19 8"></polyline>
+              <line x1="12" y1="11" x2="12" y2="17"></line>
+              <line x1="9" y1="14" x2="15" y2="14"></line>
+            </svg>
+          </button>
           <textarea
             class="composer-textarea"
             id="composer-input"
@@ -1064,6 +1190,10 @@
       const btnDownloadImage = document.getElementById('btn-download-image');
       const filmstrip = document.getElementById('filmstrip');
       const filmstripEmpty = document.getElementById('filmstrip-empty');
+      const attachRow = document.getElementById('attach-row');
+      const btnAttach = document.getElementById('btn-attach');
+      let attached = [];     // TDMS files opened with the file button: { id, name, path, info }, sent with the next message
+      let attachErrors = []; // files that could not be opened, with the reason
 
       const viewer = new EctViewer({
         bar: document.getElementById('viewer-bar'),
@@ -1222,6 +1352,12 @@
             <p class="empty-state-desc">Pick an ECT eddy-current scan analysis command below, or type your own question.</p>
             <div class="suggestion-chips-grid" id="suggestion-grid"></div>`;
           const grid = emptyDiv.querySelector('#suggestion-grid');
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'suggestion-chip';
+          open.innerHTML = '<span>Open a TDMS file to analyse…</span><span class="arrow">📂</span>';
+          open.addEventListener('click', pickFiles);
+          grid.appendChild(open);
           SUGGESTIONS.forEach(text => {
             const chip = document.createElement('button');
             chip.type = 'button';
@@ -1238,7 +1374,13 @@
           if (msg.role === 'user') {
             const el = document.createElement('div');
             el.className = 'msg-user';
-            el.textContent = msg.content;
+            if (msg.files && msg.files.length) {
+              const box = document.createElement('div');
+              box.className = 'msg-files';
+              msg.files.forEach(f => box.appendChild(fileChip(f)));
+              el.appendChild(box);
+            }
+            el.appendChild(document.createTextNode(msg.content));
             messageList.appendChild(el);
           } else if (msg.role === 'error') {
             const el = document.createElement('div');
@@ -1413,6 +1555,110 @@
         else if (e.key === 'Home' || e.key === 'Enter') { e.preventDefault(); setChatWidth(null); }
       });
 
+      // ---------------------------------------------------- opening TDMS files
+      // The file button shows Windows' Open dialog limited to *.tdms (desktop window only). The
+      // backend checks each file and gives it an id every tool understands; the files are sent
+      // with the next message as a first line the assistant reads: [File opened ...: <id> (<path>)].
+      const OPEN_DIR_KEY = 'ect.openDir';
+
+      function fileMeta(info) {
+        const parts = [];
+        if (info.sensor) parts.push(info.sensor + (info.amp ? ` ${info.amp} V` : ''));
+        if (info.freq_hz) parts.push(`${+(info.freq_hz / 1000).toFixed(1)} kHz`);
+        if (info.size_x) parts.push(`${info.size_x}×${info.size_y}`);
+        if (info.status && info.status !== 'ok') parts.push(info.status);
+        return parts.join(' · ');
+      }
+
+      /** A chip for an opened file ({name, meta}); with onRemove it gets a × button. */
+      function fileChip(f, onRemove) {
+        const chip = document.createElement('span');
+        chip.className = 'file-chip';
+        chip.title = f.path || f.name;
+        const name = document.createElement('span');
+        name.className = 'file-name';
+        name.textContent = '📄 ' + f.name;
+        chip.appendChild(name);
+        if (f.meta) {
+          const meta = document.createElement('span');
+          meta.className = 'file-meta';
+          meta.textContent = f.meta;
+          chip.appendChild(meta);
+        }
+        if (onRemove) {
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.className = 'file-remove';
+          x.textContent = '×';
+          x.title = 'Do not send this file';
+          x.addEventListener('click', onRemove);
+          chip.appendChild(x);
+        }
+        return chip;
+      }
+
+      function renderAttachments() {
+        attachRow.textContent = '';
+        attachRow.hidden = !attached.length && !attachErrors.length;
+        attached.forEach((f, i) => attachRow.appendChild(fileChip(f, () => {
+          attached.splice(i, 1);
+          renderAttachments();
+          composerInput.focus();
+        })));
+        attachErrors.forEach((text, i) => {
+          const chip = fileChip({ name: text }, () => { attachErrors.splice(i, 1); renderAttachments(); });
+          chip.classList.add('error');
+          attachRow.appendChild(chip);
+        });
+      }
+
+      const fileName = (p) => String(p).split(/[\\/]/).pop();
+
+      async function pickFiles() {
+        const api = desktopApi();
+        if (!api || !api.pick_scans) {
+          attachErrors = ['Opening files works in the desktop program (ECT Crack Chat), not in a browser.'];
+          renderAttachments();
+          return;
+        }
+        btnAttach.disabled = true;
+        try {
+          let start = '';
+          try { start = localStorage.getItem(OPEN_DIR_KEY) || ''; } catch (e) { /* storage off */ }
+          const r = await api.pick_scans(start);
+          const paths = (r && r.paths) || [];
+          if (!paths.length) return;                       // cancelled
+          try { localStorage.setItem(OPEN_DIR_KEY, r.dir || ''); } catch (e) { /* storage off */ }
+          attachErrors = [];
+          for (const path of paths) {
+            let body = {};
+            try {
+              const res = await fetch('/api/scans/open', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path })
+              });
+              body = await res.json().catch(() => ({}));
+              if (!res.ok) { attachErrors.push(typeof body.detail === 'string' ? body.detail : `${fileName(path)}: HTTP ${res.status}`); continue; }
+            } catch (e) {
+              attachErrors.push(`${fileName(path)}: the backend is not responding`);
+              continue;
+            }
+            if (!attached.some(a => a.id === body.id)) {
+              attached.push({ id: body.id, name: fileName(body.path || path), path: body.path || path, meta: fileMeta(body) });
+            }
+          }
+          renderAttachments();
+          if (attached.length && !composerInput.value.trim()) {
+            composerInput.value = attached.length > 1 ? 'Analyse these files' : 'Analyse this file';
+            composerInput.select();                         // typing replaces it; Enter sends it
+          }
+          composerInput.focus();
+        } finally {
+          btnAttach.disabled = false;
+        }
+      }
+
+      btnAttach.addEventListener('click', pickFiles);
+
       // ---------------------------------------------------- backend stream
       function handleEvent(msg, kind, ev) {
         switch (kind) {
@@ -1496,12 +1742,22 @@
 
       // ---------------------------------------------------- send / stop / new chat
       async function handleSendMessage() {
-        const text = composerInput.value.trim();
-        if (!text || isStreaming) return;
+        let text = composerInput.value.trim();
+        if ((!text && !attached.length) || isStreaming) return;
+        const files = attached;
+        attached = [];
+        attachErrors = [];
+        renderAttachments();
+        if (!text) text = files.length > 1 ? 'Analyse these files' : 'Analyse this file';
         composerInput.value = '';
         composerInput.style.height = 'auto';
-        messages.push({ role: 'user', content: text });
+        messages.push({ role: 'user', content: text, files });
         scheduleRender();
+        // what the assistant reads: which scan ids the opened files have, then the request
+        const prompt = files.length
+          ? `[${files.length > 1 ? 'Files' : 'File'} opened with the file button: `
+            + files.map(f => `${f.id} (${f.path})`).join('; ') + ']\n' + text
+          : text;
 
         isStreaming = true;
         startActivity();
@@ -1514,7 +1770,7 @@
             throw new Error('The backend is not responding. Close and reopen the program.');
           }
           setStatus('amber');
-          await streamFromBackend(text, abortController.signal);
+          await streamFromBackend(prompt, abortController.signal);
         } catch (err) {
           if (err.name === 'AbortError') {
             const last = messages[messages.length - 1];
@@ -1562,6 +1818,9 @@
         sessionId = null;
         messages = [];
         gallery = [];
+        attached = [];
+        attachErrors = [];
+        renderAttachments();
         activeImageId = null;
         viewer.forget();
         stageCard.style.display = 'none';

@@ -16,6 +16,10 @@ while chatting goes to the long-term memory (remember / recall tools), not here.
   excitation 1.7 V, 300 kHz, lift-off 1 mm, plate area 155 x 100 mm. Early files use `freq_..K`,
   `liffoff`, and `_tron` (a different defect shape).
 - Sessions in data/: cam_4lop_1, cambien_4lop_2, early_session (101 readable files).
+- Files the user opens with the file button (from any folder) have ids "opened/<file name>";
+  every tool and run_python's load() accept them, list_scans shows them with their path. They
+  are read where they are (never copied into data/), carry no labels and are not in the YOLO
+  training set. If one was moved or deleted, the tool says so: ask the user to open it again.
 
 ## Known data faults
 

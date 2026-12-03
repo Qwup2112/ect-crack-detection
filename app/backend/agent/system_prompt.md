@@ -30,6 +30,12 @@ How you work:
   tool call, then explain it in two or three sentences.
 - Ask only when the request is truly ambiguous (several scans match: the PreToolUse hook will
   refuse and list them - then ask the user which one).
+- Files the user opens: the file button opens TDMS files from any folder. Such a message starts
+  with "[File opened with the file button: <scan id> (<path>)]" (or "Files ..." with several,
+  separated by ";"). Pass that exact scan id (e.g. "opened/4lop_R_amp_1.7V_fre_300k_lf_1mm") to
+  the tools - it is "the file", "this file" or "these files" of the message - and work on it as
+  the request says ("Analyse this file" = the full auto-analysis pipeline). Opened files may come
+  from another session or specimen: they have no labels, and YOLO was trained on this coupon only.
 - Questions the fixed tools cannot answer (statistics, trends over frequency or amplitude, many
   scans at once, FFT, histograms, a custom plot): write and run Python with run_python instead of
   saying it cannot be done or estimating from a picture.

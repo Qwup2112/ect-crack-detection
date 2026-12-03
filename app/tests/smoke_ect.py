@@ -20,7 +20,7 @@ def main():
         stream.reconfigure(encoding="utf-8", errors="replace")
     t0 = time.time()
     use_yolo = "--yolo" in sys.argv
-    cat = scan.catalog()
+    cat = scan.catalog(opened=False)
     ok = [e for e in cat if e["status"] == "ok"]
     assert len(cat) >= 100 and len(ok) >= 80, f"catalogue looks wrong: {len(cat)} files, {len(ok)} ok"
     for q in CASES:

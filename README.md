@@ -41,6 +41,15 @@ The PC must be logged in to Claude Code (the `claude` command works). Log: `app/
 | `run_python` | **In-depth analysis**: the assistant writes and runs its own Python (statistics over many files, trends over frequency, FFT, histograms, any plot) |
 | `remember`, `recall`, `forget` | Long-term memory (preferences, things learned) |
 
+**Your own files:** the 📄 button next to the message box (or "Open a TDMS file to analyse…" on
+the start screen) opens a Windows dialog that lists only `.tdms` files, from any folder; several
+can be chosen. Each file is checked (it must be an ECT raster scan of this format, one value per
+scan point: a pulsed-ECT recording with a time trace at every point is refused, with the reason), shown above
+the message box, and sent with the next message ("Analyse this file" by default, or type your
+own request). The file stays where it is - nothing is copied into `data/` - and is known to every
+tool as `opened/<file name>` (remembered in `app/state/opened_scans.json`). Opened files have no
+labels, and YOLO was trained on this coupon only.
+
 The assistant **does the whole job itself**: for "analyse file X", "detect cracks" or "send the
 final result" it crops the border, boosts the contrast, detects, measures and reports in one
 answer, without stopping to ask at every step.
